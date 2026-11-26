@@ -139,7 +139,7 @@ def _analyze_column_semantics(
             monotonic += 1
         if ref_value_col is not None:
             ref = refs[cid]
-            if abs(sum(vals, Decimal("0")) - ref) <= tol:
+            if abs(sum(vals, Decimal(0)) - ref) <= tol:
                 sum_match += 1
             if abs(vals[-1] - ref) <= tol:
                 last_match += 1
@@ -196,7 +196,7 @@ def _detect_iterative_splits(
     date_col: str,
     threshold: Decimal,
     window_days: int = 7,
-    ceiling_multiplier: Decimal = Decimal("3"),
+    ceiling_multiplier: Decimal = Decimal(3),
 ) -> dict[str, Any]:
     if threshold <= 0:
         raise ValueError("threshold must be > 0")
@@ -231,7 +231,7 @@ def _detect_iterative_splits(
         for chain in chains:
             if len(chain) < 2:
                 continue
-            total = sum((amt for _, amt in chain), Decimal("0"))
+            total = sum((amt for _, amt in chain), Decimal(0))
             if threshold < total <= ceiling:
                 alerts.append(
                     {
