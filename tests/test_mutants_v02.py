@@ -67,6 +67,7 @@ def test_v02_suite_kills_seeded_mutant(
     proc = subprocess.run(
         [sys.executable, "-m", "pytest", str(copied_test), "-q"],
         cwd=str(tmp_path),
+        check=False,
         capture_output=True,
         text=True,
         env=env,

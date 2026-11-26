@@ -211,17 +211,16 @@ def _analyze_column_semantics(
     elif sum_r is not None and sum_r >= Decimal("0.90") and unreadable == 0:
         sem_class = "INCREMENTAL_ADDITIVE"
         safe = True
-    elif (ref_value_col is not None and mono_r >= Decimal("0.80") and last_r >= Decimal("0.70")) or (
-        ref_value_col is None and mono_3p_r is not None and mono_3p_r >= Decimal("0.80")
-    ):
-        sem_class = "MONOTONIC_CUMULATIVE"
-        safe = False
     elif (
-        ref_value_col is None
-        and cases_3plus == 0
-        and n_multi == 2
-        and mono_r >= Decimal("0.80")
-        and all_eq_r < Decimal("0.10")
+        (ref_value_col is not None and mono_r >= Decimal("0.80") and last_r >= Decimal("0.70"))
+        or (ref_value_col is None and mono_3p_r is not None and mono_3p_r >= Decimal("0.80"))
+        or (
+            ref_value_col is None
+            and cases_3plus == 0
+            and n_multi == 2
+            and mono_r >= Decimal("0.80")
+            and all_eq_r < Decimal("0.10")
+        )
     ):
         sem_class = "MONOTONIC_CUMULATIVE"
         safe = False
@@ -282,7 +281,7 @@ def _detect_iterative_splits(
         try:
             amt = parse_decimal(row.get(value_col), number_format=number_format)
             day_obj = parse_date_strict(row.get(date_col), date_format=date_format)
-        except ValueError:
+        except (ValueError, TypeError):
             amt = None
             day_obj = None
         if not ent or amt is None or amt <= 0 or day_obj is None:

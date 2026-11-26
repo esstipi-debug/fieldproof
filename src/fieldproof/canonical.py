@@ -153,7 +153,7 @@ def parse_date_strict(raw: Any, *, date_format: str = "iso") -> date:
     if isinstance(raw, date):
         return raw
     if not isinstance(raw, str):
-        raise ValueError(f"unsupported date type: {type(raw).__name__}")
+        raise TypeError(f"unsupported date type: {type(raw).__name__}")
 
     text = raw.strip()
     if not text:

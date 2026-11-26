@@ -206,12 +206,16 @@ def render_dossier_md(manifest: Mapping[str, Any]) -> str:
         f"# Forensic Intake Dossier — Verdict: `{verdict}`",
         "",
         f"- **Input file:** `{manifest['input_file']}` (`sha256: {manifest['input_sha256'][:16]}...`)",
-        f"- **Contract:** delimiter=`{repr(contract.get('delimiter'))}`, "
-        f"bom=`{contract.get('had_utf8_bom')}`, "
-        f"number_format=`{contract.get('number_format')}`, "
-        f"date_format=`{contract.get('date_format')}`",
-        f"- **Row conservation:** `raw={cons['raw_rows']}` = `clean={cons['clean_rows']}` + "
-        f"`quarantine={cons['quarantine_rows']}` (`ok={cons['row_conservation_ok']}`)",
+        (
+            f"- **Contract:** delimiter=`{contract.get('delimiter')!r}`, "
+            f"bom=`{contract.get('had_utf8_bom')}`, "
+            f"number_format=`{contract.get('number_format')}`, "
+            f"date_format=`{contract.get('date_format')}`"
+        ),
+        (
+            f"- **Row conservation:** `raw={cons['raw_rows']}` = `clean={cons['clean_rows']}` + "
+            f"`quarantine={cons['quarantine_rows']}` (`ok={cons['row_conservation_ok']}`)"
+        ),
         "",
         "## 1. What CANNOT Be Claimed Yet",
         *cannot_claim,
@@ -432,7 +436,7 @@ def run_intake(
         if date_col:
             try:
                 parse_date_strict(row.get(date_col), date_format=date_format)
-            except ValueError:
+            except (ValueError, TypeError):
                 reasons.append(f"UNREADABLE_DATE:{date_col}")
         if case_col and not (row.get(case_col) or "").strip():
             reasons.append(f"MISSING_CASE_ID:{case_col}")
@@ -496,15 +500,20 @@ def run_intake(
             currency_col=currency_col,
         )
 
-    if not conservation["row_conservation_ok"] or not conservation["all_currencies_conserved"]:
-        verdict = "FAIL"
-    elif semantics is not None and semantics["status"] in (
-        "REPEATED_SNAPSHOT",
-        "MONOTONIC_CUMULATIVE",
-        "AMBIGUOUS_DO_NOT_SUM",
+    if (
+        not conservation["row_conservation_ok"]
+        or not conservation["all_currencies_conserved"]
+        or (
+            semantics is not None
+            and semantics["status"]
+            in (
+                "REPEATED_SNAPSHOT",
+                "MONOTONIC_CUMULATIVE",
+                "AMBIGUOUS_DO_NOT_SUM",
+            )
+        )
+        or (split_probe is not None and split_probe["alerts"])
     ):
-        verdict = "FAIL"
-    elif split_probe is not None and split_probe["alerts"]:
         verdict = "FAIL"
     elif quarantine_rows:
         verdict = "PASS_WITH_QUARANTINE"
