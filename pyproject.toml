@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fieldproof"
-version = "0.1.0"
-description = "Zero-dependency verification, anti-atrophy oversight, and ablation harness for Forward Deployed Engineers (FDE) and Strategists (FDS)."
+version = "0.2.0"
+description = "Zero-dependency forensic intake, anti-atrophy oversight, and ablation harness for Forward Deployed Engineers (FDE) and Strategists (FDS)."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

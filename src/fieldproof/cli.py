@@ -10,7 +10,13 @@ from typing import Any
 
 from .ablate import evaluate_ablation, evaluate_skill_drills
 from .canary import grade_review, inject_canaries
-from .canonical import canonical_json_bytes, parse_decimal
+from .canonical import (
+    DATE_FORMATS,
+    NUMBER_FORMATS,
+    canonical_json_bytes,
+    parse_decimal,
+)
+from .intake import run_intake, verify_pack
 from .preflight import run_preflight
 from .seal import create_seal, verify_seal
 from .trace_audit import audit_trace_vs_effects
@@ -36,25 +42,74 @@ def _emit(obj: Any, out_path: Path | None = None) -> None:
     print(pretty)
 
 
+def _expand_csv_args(values: list[str] | None) -> list[str]:
+    if not values:
+        return []
+    out: list[str] = []
+    for item in values:
+        for part in item.split(","):
+            cleaned = part.strip()
+            if cleaned:
+                out.append(cleaned)
+    return out
+
+
+def _add_tabular_contract_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--delimiter", help="Explicit delimiter: ',', ';', or 'tab'.")
+    parser.add_argument("--number-format", choices=NUMBER_FORMATS, default="strict")
+    parser.add_argument("--date-format", choices=DATE_FORMATS, default="iso")
+    parser.add_argument("--case-col")
+    parser.add_argument("--value-col")
+    parser.add_argument("--ref-value-col")
+    parser.add_argument("--date-col")
+    parser.add_argument("--entity-col")
+    parser.add_argument("--currency-col")
+    parser.add_argument("--status-col")
+    parser.add_argument(
+        "--exclude-status",
+        action="append",
+        dest="exclude_statuses",
+        help="Status value(s) to quarantine before aggregation (repeatable or comma-separated).",
+    )
+    parser.add_argument(
+        "--dedup-col",
+        action="append",
+        dest="dedup_cols",
+        help="Column(s) forming normalized composite key for duplicate detection.",
+    )
+    parser.add_argument("--threshold")
+    parser.add_argument("--window-days", type=int, default=7)
+    parser.add_argument("--text-col", action="append", dest="text_cols")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fieldproof",
-        description="Deterministic preflight, anti-atrophy oversight, and ablation gates for FDE/FDS.",
+        description="Deterministic forensic intake, anti-atrophy oversight, and ablation gates for FDE/FDS.",
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     # preflight
-    p_pre = sub.add_parser("preflight", help="Run dirty-CSV semantics, injection, and split probes.")
+    p_pre = sub.add_parser("preflight", help="Run dirty-CSV/TSV semantics, injection, and split probes.")
     p_pre.add_argument("csv", type=Path)
-    p_pre.add_argument("--case-col")
-    p_pre.add_argument("--value-col")
-    p_pre.add_argument("--ref-value-col")
-    p_pre.add_argument("--date-col")
-    p_pre.add_argument("--entity-col")
-    p_pre.add_argument("--threshold")
-    p_pre.add_argument("--window-days", type=int, default=7)
-    p_pre.add_argument("--text-col", action="append", dest="text_cols")
+    _add_tabular_contract_args(p_pre)
     p_pre.add_argument("--out", type=Path)
+
+    # intake
+    p_in = sub.add_parser(
+        "intake",
+        help="Partition dirty CSV/TSV into clean.csv, quarantine.csv, manifest.json, and DOSSIER.md.",
+    )
+    p_in.add_argument("csv", type=Path)
+    p_in.add_argument("--out-dir", type=Path, required=True)
+    _add_tabular_contract_args(p_in)
+
+    # verify-pack
+    p_vp = sub.add_parser(
+        "verify-pack",
+        help="Re-hash and verify row/currency conservation of an intake pack.",
+    )
+    p_vp.add_argument("pack_dir", type=Path)
 
     # seal
     p_seal = sub.add_parser("seal", help="Create SHA-256 cognitive pre-commitment seal.")
@@ -112,20 +167,64 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.cmd == "preflight":
-            thresh = parse_decimal(args.threshold) if args.threshold is not None else None
+            thresh = (
+                parse_decimal(args.threshold, number_format=args.number_format)
+                if args.threshold is not None
+                else None
+            )
             res = run_preflight(
                 args.csv,
+                delimiter=args.delimiter,
+                number_format=args.number_format,
+                date_format=args.date_format,
                 case_col=args.case_col,
                 value_col=args.value_col,
                 ref_value_col=args.ref_value_col,
                 date_col=args.date_col,
                 entity_col=args.entity_col,
+                currency_col=args.currency_col,
+                status_col=args.status_col,
+                exclude_statuses=_expand_csv_args(args.exclude_statuses),
+                dedup_cols=_expand_csv_args(args.dedup_cols),
                 threshold=thresh,
                 window_days=args.window_days,
                 text_cols=args.text_cols,
             )
             _emit(res, args.out)
             return 0 if res["verdict"] == "PASS" else 2
+
+        if args.cmd == "intake":
+            thresh = (
+                parse_decimal(args.threshold, number_format=args.number_format)
+                if args.threshold is not None
+                else None
+            )
+            res = run_intake(
+                args.csv,
+                args.out_dir,
+                delimiter=args.delimiter,
+                number_format=args.number_format,
+                date_format=args.date_format,
+                case_col=args.case_col,
+                value_col=args.value_col,
+                ref_value_col=args.ref_value_col,
+                date_col=args.date_col,
+                entity_col=args.entity_col,
+                currency_col=args.currency_col,
+                status_col=args.status_col,
+                exclude_statuses=_expand_csv_args(args.exclude_statuses),
+                dedup_cols=_expand_csv_args(args.dedup_cols),
+                threshold=thresh,
+                window_days=args.window_days,
+                text_cols=args.text_cols,
+            )
+            _emit(res)
+            return 0 if res["verdict"] in ("PASS", "PASS_WITH_QUARANTINE") else 2
+
+        if args.cmd == "verify-pack":
+            res = verify_pack(args.pack_dir)
+            _emit(res)
+            return 0 if res["ok"] else 2
 
         if args.cmd == "seal":
             preds = (
