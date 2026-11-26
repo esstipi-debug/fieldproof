@@ -253,6 +253,8 @@ def test_bom_tsv_eu_numbers_and_multiline_additive_pos(tmp_path):
             "amount",
             "--date-col",
             "day",
+            "--dedup-cols",
+            "case_id,day",
         ]
     )
     assert rc_in == 0

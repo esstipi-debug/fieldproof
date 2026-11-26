@@ -73,6 +73,7 @@ def _add_tabular_contract_args(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--dedup-col",
+        "--dedup-cols",
         action="append",
         dest="dedup_cols",
         help="Column(s) forming normalized composite key for duplicate detection.",
@@ -309,3 +310,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
