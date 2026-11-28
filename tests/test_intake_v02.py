@@ -263,3 +263,46 @@ def test_bom_tsv_eu_numbers_and_multiline_additive_pos(tmp_path):
         json.dumps({"tampered": True}), encoding="utf-8"
     )
     assert cli_main(["verify-pack", str(cli_pack)]) == 2
+
+
+def test_intake_dossier_quotes_spaced_sql_identifiers_and_executes_in_sqlite(tmp_path):
+    ns_csv = tmp_path / "netsuite_spaced.csv"
+    ns_csv.write_text(
+        "Reference No.,Line Amount,Currency Code,Status\n"
+        "INV-1001,100.00,USD,Open\n"
+        "INV-1002,200.00,USD,Open\n"
+        "INV-1003,50.00,USD,Cancelled\n"
+        "INV-1004,10.00,,Open\n",
+        encoding="utf-8",
+    )
+    pack_dir = tmp_path / "ns_pack"
+    manifest = run_intake(
+        ns_csv,
+        pack_dir,
+        number_format="us",
+        case_col="Reference No.",
+        value_col="Line Amount",
+        currency_col="Currency Code",
+        status_col="Status",
+        exclude_statuses=("Cancelled",),
+    )
+    assert manifest["verdict"] == "PASS_WITH_QUARANTINE"
+    dossier = (pack_dir / "DOSSIER.md").read_text(encoding="utf-8")
+    sql_start = dossier.index("```sql\n") + len("```sql\n")
+    sql_end = dossier.index("\n```", sql_start)
+    sql_block = dossier[sql_start:sql_end]
+    assert '"Reference No."' in sql_block
+    assert '"Currency Code"' in sql_block
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        'CREATE TABLE clean_rows ("Reference No." TEXT, "Line Amount" TEXT, "Currency Code" TEXT, Status TEXT)'
+    )
+    with (pack_dir / "clean.csv").open("r", encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            conn.execute(
+                'INSERT INTO clean_rows VALUES (?, ?, ?, ?)',
+                (row["Reference No."], row["Line Amount"], row["Currency Code"], row["Status"]),
+            )
+    rows_out = conn.execute(sql_block).fetchall()
+    assert rows_out == [("USD", 2, 2)]

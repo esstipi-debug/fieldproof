@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
@@ -119,6 +120,15 @@ def _compute_currency_conservation(
     }
 
 
+_SIMPLE_SQL_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _sql_ident(name: str) -> str:
+    if _SIMPLE_SQL_IDENT_RE.match(name):
+        return name
+    return '"' + name.replace('"', '""') + '"'
+
+
 def _recommended_next_sql(manifest: Mapping[str, Any]) -> str:
     contract = manifest.get("contract", {})
     case_col = contract.get("case_col") or "case_id"
@@ -127,34 +137,38 @@ def _recommended_next_sql(manifest: Mapping[str, Any]) -> str:
     sem = manifest.get("semantics") or {}
     sem_status = sem.get("status")
 
-    group_cur = f", {cur_col}" if cur_col else ""
-    cur_coalesce = f"COALESCE({cur_col}, '__MISSING__') AS currency, " if cur_col else ""
-    cur_select = f"{cur_col} AS currency, " if cur_col else ""
-    group_clause = f" GROUP BY {cur_col}" if cur_col else ""
+    q_case = _sql_ident(case_col)
+    q_val = _sql_ident(val_col)
+    q_cur = _sql_ident(cur_col) if cur_col else None
+
+    group_cur = f", {q_cur}" if q_cur else ""
+    cur_coalesce = f"COALESCE({q_cur}, '__MISSING__') AS currency, " if q_cur else ""
+    cur_select = f"{q_cur} AS currency, " if q_cur else ""
+    group_clause = f" GROUP BY {q_cur}" if q_cur else ""
 
     if sem_status in ("REPEATED_SNAPSHOT", "MONOTONIC_CUMULATIVE"):
         return (
             "-- WARNING: Do NOT SUM() raw lines (repeated/cumulative semantics).\n"
             "WITH latest AS (\n"
-            f"  SELECT {case_col}{group_cur}, {val_col},\n"
-            f"         ROW_NUMBER() OVER (PARTITION BY {case_col}{group_cur} ORDER BY rowid DESC) AS rn\n"
+            f"  SELECT {q_case}{group_cur}, {q_val},\n"
+            f"         ROW_NUMBER() OVER (PARTITION BY {q_case}{group_cur} ORDER BY rowid DESC) AS rn\n"
             "  FROM clean_rows\n"
             ")\n"
             f"SELECT {cur_coalesce}"
-            f"COUNT(*) AS cases, SUM(CAST({val_col} AS DECIMAL)) AS total\n"
+            f"COUNT(*) AS cases, SUM(CAST({q_val} AS DECIMAL)) AS total\n"
             f"FROM latest WHERE rn = 1{group_clause};"
         )
     if sem_status == "INCREMENTAL_ADDITIVE":
         return (
             "-- Verified INCREMENTAL_ADDITIVE on clean.csv; safe to sum per currency.\n"
             f"SELECT {cur_select}"
-            f"COUNT(*) AS rows, SUM(CAST({val_col} AS DECIMAL)) AS total\n"
+            f"COUNT(*) AS rows, SUM(CAST({q_val} AS DECIMAL)) AS total\n"
             f"FROM clean_rows{group_clause};"
         )
     return (
         "-- Semantics NOT_EVALUABLE or AMBIGUOUS: inspect distinct counts before summing.\n"
         f"SELECT {cur_select}"
-        f"COUNT(DISTINCT {case_col}) AS distinct_cases, COUNT(*) AS rows\n"
+        f"COUNT(DISTINCT {q_case}) AS distinct_cases, COUNT(*) AS rows\n"
         f"FROM clean_rows{group_clause};"
     )
 
