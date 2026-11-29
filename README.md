@@ -71,3 +71,10 @@ fieldproof audit-trace --transcript trace.jsonl --effects effects.jsonl
 fieldproof ablate --baseline base_trials.jsonl --candidate cand_trials.jsonl --min-delta 0.15
 fieldproof drill --history drills.jsonl --min-score 0.80
 ```
+
+## Verification Scope & Open Benchmarks
+
+- **Status:** Open-source Python stdlib toolkit (`v0.2.0`, MIT license, `PRE-REVENUE` / `0` clients in production).
+- **Test suite:** `17` passing deterministic tests (`pytest -q tests/`).
+- **Public synthesis & sibling empirical benchmark:** See the standalone open technical synthesis at [esstipi-debug.github.io/landpage/operational-record-synthesis/](https://esstipi-debug.github.io/landpage/operational-record-synthesis/) and the reproducible 95,824-order pre-registered marketplace triage at [which-record-lies](https://github.com/esstipi-debug/esstipi-debug/tree/main/demos/which-record-lies).
+- **Strict claim boundary (`IMPL` vs `SPEC`):** Only commands implemented in `src/fieldproof/` (`intake`, `verify-pack`, `preflight`, `seal`, `verify-seal`, `canary`, `audit-trace`, `ablate`, `drill`) are executable code (`IMPL`); multi-step downstream agent autonomy specs remain unimplemented (`SPEC`).
